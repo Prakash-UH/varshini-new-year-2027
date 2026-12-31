@@ -99,7 +99,7 @@ footer{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 2
   <button data-act="wave">👋 Wave</button><button data-act="highfive">🙌 High five</button>
   <button id="letterBtn">💌 Letter</button>
  </div>
- <div id="hint">👆 drag 360° · pinch zoom · photo tap pannu</div>
+ <div id="hint">👆 drag 360° · pinch zoom · 🔊 sound on, silent mode off pannu di</div>
 </div>
 <div class="modal" id="noteModal"><div class="sheet">
  <button class="close" data-close="noteModal">✕</button>
@@ -119,7 +119,7 @@ Together, namma life-a build pannalaam.
 — Guruprakash</p>
 </div></div>
 <div id="countOverlay"><div id="countNum">3</div></div>
-<footer>FOR VARSHINI · VARSHINI-2027-V5</footer>
+<footer>FOR VARSHINI · VARSHINI-2027-V6</footer>
 
 <script type="module">
 import * as THREE from 'three';
@@ -185,6 +185,8 @@ const AudioFX = {
   this.ctx = new AC();
   this.master = this.ctx.createGain(); this.master.gain.value = 0;
   const comp = this.ctx.createDynamicsCompressor();
+  comp.threshold.value=-14; comp.knee.value=18; comp.ratio.value=6;
+  comp.attack.value=0.004; comp.release.value=0.18;
   this.master.connect(comp); comp.connect(this.ctx.destination);
   this.musicGain=this.ctx.createGain(); this.musicGain.gain.value=0;
   this.musicGain.connect(this.master);
@@ -194,7 +196,9 @@ const AudioFX = {
   if (this.ctx.state === 'suspended') this.ctx.resume();
   if (!this.started){
     this.started = true; this.muted = false;
-    this.master.gain.linearRampToValueAtTime(0.55, this.ctx.currentTime + 1.2);
+    this.master.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.master.gain.setValueAtTime(Math.max(this.master.gain.value,0.001), this.ctx.currentTime);
+    this.master.gain.linearRampToValueAtTime(0.95, this.ctx.currentTime + 0.35);
     document.getElementById('muteBtn').textContent = '🔊';
     this.ambient(); this.crickets();
   }
@@ -203,7 +207,8 @@ const AudioFX = {
   this.init(); if(!this.ctx) return;
   if (!this.started){ this.start(); return; }
   this.muted = !this.muted;
-  this.master.gain.linearRampToValueAtTime(this.muted?0:0.55, this.ctx.currentTime+0.3);
+  this.master.gain.cancelScheduledValues(this.ctx.currentTime);
+  this.master.gain.linearRampToValueAtTime(this.muted?0:0.95, this.ctx.currentTime+0.2);
   document.getElementById('muteBtn').textContent = this.muted?'🔇':'🔊';
   if (!this.muted && this.ctx.state==='suspended') this.ctx.resume();
  },
@@ -264,16 +269,17 @@ const AudioFX = {
   const g=this.ctx.createGain(); this.env(g,t,peak,dur);
   src.connect(f); f.connect(g); g.connect(this.musicGain); src.start(t);
  },
- kick(t){ this.mtone(150,t,0.16,0.5,'sine',46); },
- clap(t){ for(let i=0;i<3;i++) this.mnoise(t+i*0.018,0.09,0.16,1700,1.1); },
- hat(t,open=false){ this.mnoise(t,open?0.22:0.045,open?0.07:0.045,8200,0.8,'highpass'); },
- bassNote(freq,t,dur){ this.mtone(freq,t,dur,0.20,'triangle');
-   this.mtone(freq*2,t,dur*0.7,0.05,'square'); },
- pluck(freq,t){ this.mtone(freq,t,0.34,0.10,'triangle');
-   this.mtone(freq*2,t,0.16,0.028,'sine'); },
+ kick(t){ this.mtone(160,t,0.2,0.95,'sine',44); this.mnoise(t,0.03,0.12,2600,0.7,'highpass'); },
+ clap(t){ for(let i=0;i<3;i++) this.mnoise(t+i*0.018,0.11,0.34,1700,1.1); },
+ hat(t,open=false){ this.mnoise(t,open?0.22:0.05,open?0.14:0.09,8200,0.8,'highpass'); },
+ bassNote(freq,t,dur){ this.mtone(freq,t,dur,0.42,'triangle');
+   this.mtone(freq*2,t,dur*0.7,0.11,'square'); },
+ pluck(freq,t){ this.mtone(freq,t,0.34,0.20,'triangle');
+   this.mtone(freq*2,t,0.16,0.055,'sine'); },
  whistle(freq,t,dur){ // breezy lead with a little slide-in
-   this.mtone(freq*0.94,t,dur,0.085,'sine',freq);
-   this.mtone(freq*2.005,t,dur*0.9,0.018,'sine',freq*2); },
+   this.mtone(freq*0.94,t,dur,0.30,'triangle',freq);
+   this.mtone(freq,t,dur,0.16,'sine',freq);
+   this.mtone(freq*2.005,t,dur*0.9,0.04,'sine',freq*2); },
  scheduleStep(step,t){
   const bar=Math.floor(step/16)%16, s16=step%16;
   // original chord loop: A minor – F – C – G (roots + chord tones)
@@ -313,12 +319,15 @@ const AudioFX = {
       if(bar-6===mb&&s16===ms) this.whistle(mf,t,md*beat*0.92); }
  },
  startAeroplane(){
-  this.init(); if(!this.ctx||this.music.playing) return;
+  this.start(); // unlock + unmute on this same tap (iOS Safari)
+  if(this.muted) this.toggle(); // aeroplane tap always means sound on
+  if(!this.ctx||this.music.playing) return;
   if(this.ctx.state==='suspended') this.ctx.resume();
-  const m=this.music; m.playing=true; m.step=0;
-  m.nextTime=this.ctx.currentTime+0.08;
+  const m=this.music; m.playing=true; m.step=6*16; // start at chorus: full drums + melody now
+  m.nextTime=this.ctx.currentTime+0.05;
   this.musicGain.gain.cancelScheduledValues(this.ctx.currentTime);
-  this.musicGain.gain.linearRampToValueAtTime(0.85,this.ctx.currentTime+0.9);
+  this.musicGain.gain.setValueAtTime(Math.max(this.musicGain.gain.value,0.001),this.ctx.currentTime);
+  this.musicGain.gain.linearRampToValueAtTime(1.0,this.ctx.currentTime+0.25);
   const stepDur=60/m.bpm/4;
   m.timer=setInterval(()=>{
     while(m.nextTime<this.ctx.currentTime+0.22){
@@ -352,7 +361,10 @@ const AudioFX = {
  cheer(){ this.noise(2.6,0.07,1100,0.45,0,1500); },
 };
 document.getElementById('muteBtn').addEventListener('click', e=>{ e.stopPropagation(); AudioFX.toggle(); });
-addEventListener('pointerdown', ()=>AudioFX.start(), {once:false});
+const unlockAudio = e=>{ if(e.target && e.target.id==='muteBtn') return; AudioFX.start(); };
+addEventListener('pointerdown', unlockAudio);
+addEventListener('touchend', unlockAudio, {passive:true});
+addEventListener('click', unlockAudio);
 
 // ---------------- scene ----------------
 const renderer = new THREE.WebGLRenderer({antialias:true});
@@ -1122,7 +1134,10 @@ window.__state=()=>({station,stops:STOPS.length,walking,celebrated,action:curren
  audio:{created:!!AudioFX.ctx,started:AudioFX.started,muted:AudioFX.muted,
         state:AudioFX.ctx?AudioFX.ctx.state:null,
         musicPlaying:AudioFX.music.playing,musicStep:AudioFX.music.step,
-        musicBpm:AudioFX.music.bpm},
+        musicBpm:AudioFX.music.bpm,
+        masterGain:AudioFX.master?+AudioFX.master.gain.value.toFixed(2):null,
+        musicGain:AudioFX.musicGain?+AudioFX.musicGain.gain.value.toFixed(2):null,
+        muteBtn:document.getElementById('muteBtn').textContent},
  ready:!!window.__ready});
 window.__goto=i=>gotoStation(i,true);
 window.__action=a=>doAction(a);
