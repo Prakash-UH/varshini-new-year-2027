@@ -95,7 +95,7 @@ footer{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 2
  </div>
  <div id="actions">
   <button data-act="hug">🤗 Hug</button><button data-act="kiss">💋 Kiss</button>
-  <button data-act="dance">💃 Dance</button><button data-act="propose">💍 Propose</button>
+  <button data-act="dance">💃 Dance</button><button data-act="aeroplane">✈️ Aeroplane</button><button data-act="propose">💍 Propose</button>
   <button data-act="wave">👋 Wave</button><button data-act="highfive">🙌 High five</button>
   <button id="letterBtn">💌 Letter</button>
  </div>
@@ -119,7 +119,7 @@ Together, namma life-a build pannalaam.
 — Guruprakash</p>
 </div></div>
 <div id="countOverlay"><div id="countNum">3</div></div>
-<footer>FOR VARSHINI · VARSHINI-2027-V4</footer>
+<footer>FOR VARSHINI · VARSHINI-2027-V5</footer>
 
 <script type="module">
 import * as THREE from 'three';
@@ -164,7 +164,7 @@ const STOPS = [
      face: Math.PI - f.sx*0.30, bench,
      cam: bench ? [7.1,2.8,-2.5] : [f.sx*1.2 - f.sx*2.45, 2.25, f.z+6.2],
      tgt: bench ? [3.1,1.05,-6] : [f.sx*1.35, 1.5, f.z+0.1],
-     auto: i===1?'hug': i===5?'kiss': i===8?'dance': i===11?'hug': null};
+     auto: i===1?'hug': i===5?'kiss': i===8?'aeroplane': i===11?'hug': null};
  }),
  {kind:'finale', progress:'2027 Gate', title:'2026 → 2027 🎆',
   note:'Timer mudiyura varaikkum inga dhaan nippom di… real New Year vandhadhum dhaan 2027 theriyum.',
@@ -177,6 +177,7 @@ const poseFreeze = params.get('pose') !== null ? parseFloat(params.get('pose')) 
 // ---------------- audio (procedural WebAudio, no files) ----------------
 const AudioFX = {
  ctx:null, master:null, muted:true, started:false, ambientTimer:null, cricketTimer:null,
+ musicGain:null, music:{playing:false,step:0,nextTime:0,timer:null,bpm:116,bars:16},
  init(){
   if (this.ctx) return;
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -185,6 +186,8 @@ const AudioFX = {
   this.master = this.ctx.createGain(); this.master.gain.value = 0;
   const comp = this.ctx.createDynamicsCompressor();
   this.master.connect(comp); comp.connect(this.ctx.destination);
+  this.musicGain=this.ctx.createGain(); this.musicGain.gain.value=0;
+  this.musicGain.connect(this.master);
  },
  start(){
   this.init(); if(!this.ctx) return;
@@ -229,7 +232,7 @@ const AudioFX = {
  },
  ambient(){ // soft romantic piano-ish pentatonic bells
   const notes=[523.25,587.33,659.25,783.99,880,1046.5,783.99,659.25];
-  const play=()=>{ if(this.muted) return;
+  const play=()=>{ if(this.muted||this.music.playing) return;
     const n=notes[Math.floor(Math.random()*notes.length)];
     this.tone(n,2.6,0.055,'sine'); this.tone(n*2,1.4,0.016,'sine');
     if (Math.random()<0.45) this.tone(n/2,3.2,0.04,'triangle');
@@ -237,9 +240,100 @@ const AudioFX = {
   play(); this.ambientTimer=setInterval(play, 2900);
  },
  crickets(){
-  const chirp=()=>{ if(this.muted) return;
+  const chirp=()=>{ if(this.muted||this.music.playing) return;
     for(let i=0;i<3;i++) this.tone(4300+Math.random()*400,0.07,0.008,'sine',null,i*0.11); };
   this.cricketTimer=setInterval(()=>{ if(Math.random()<0.75) chirp(); }, 1700);
+ },
+
+ // ---- original aeroplane-style groove (NOT the copyrighted song) ----
+ // Upbeat Tamil-indie-pop / gaana-kuthu-flavoured instrumental composed here:
+ // original melody + chords, procedural drums/bass/pluck/whistle, 116 BPM, 16-bar loop.
+ mtone(freq,t,dur,peak,type='sine',slideTo=null){
+  const o=this.ctx.createOscillator(), g=this.ctx.createGain();
+  o.type=type; o.frequency.setValueAtTime(freq,t);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+  this.env(g,t,peak,dur); o.connect(g); g.connect(this.musicGain);
+  o.start(t); o.stop(t+dur+0.05);
+ },
+ mnoise(t,dur,peak,freq,q=1,type='bandpass'){
+  const len=Math.max(1,this.ctx.sampleRate*dur);
+  const buf=this.ctx.createBuffer(1,len,this.ctx.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+  const src=this.ctx.createBufferSource(); src.buffer=buf;
+  const f=this.ctx.createBiquadFilter(); f.type=type; f.Q.value=q; f.frequency.value=freq;
+  const g=this.ctx.createGain(); this.env(g,t,peak,dur);
+  src.connect(f); f.connect(g); g.connect(this.musicGain); src.start(t);
+ },
+ kick(t){ this.mtone(150,t,0.16,0.5,'sine',46); },
+ clap(t){ for(let i=0;i<3;i++) this.mnoise(t+i*0.018,0.09,0.16,1700,1.1); },
+ hat(t,open=false){ this.mnoise(t,open?0.22:0.045,open?0.07:0.045,8200,0.8,'highpass'); },
+ bassNote(freq,t,dur){ this.mtone(freq,t,dur,0.20,'triangle');
+   this.mtone(freq*2,t,dur*0.7,0.05,'square'); },
+ pluck(freq,t){ this.mtone(freq,t,0.34,0.10,'triangle');
+   this.mtone(freq*2,t,0.16,0.028,'sine'); },
+ whistle(freq,t,dur){ // breezy lead with a little slide-in
+   this.mtone(freq*0.94,t,dur,0.085,'sine',freq);
+   this.mtone(freq*2.005,t,dur*0.9,0.018,'sine',freq*2); },
+ scheduleStep(step,t){
+  const bar=Math.floor(step/16)%16, s16=step%16;
+  // original chord loop: A minor – F – C – G (roots + chord tones)
+  const roots=[110,87.31,130.81,98];                    // A2 F2 C3 G2
+  const chords=[[220,261.63,329.63],[174.61,220,261.63],
+                [261.63,329.63,392],[196,246.94,293.66]];
+  const ci=bar%4, root=roots[ci], chord=chords[ci];
+  const intro=bar<2, build=bar>=2&&bar<6, chorus=bar>=6&&bar<14, fill=bar===15;
+  // drums: four-floor kick + gaana extra hits, claps on 2 & 4
+  if(!intro||bar===1){ if([0,4,8,12].includes(s16)) this.kick(t);
+    if((build||chorus)&&[7,10].includes(s16)) this.kick(t); }
+  else if([0,8].includes(s16)) this.kick(t);
+  if([4,12].includes(s16)&&(build||chorus||fill)) this.clap(t);
+  if(s16%2===0) this.hat(t,s16===14);
+  if(chorus&&s16%2===1) this.mnoise(t,0.03,0.016,6200,0.7,'highpass'); // shaker
+  if(fill&&s16>=12) this.mnoise(t,0.07,0.10,900+s16*160,1.2);           // tom-ish fill
+  // bass: bouncy octave pattern
+  const bassPat={0:1,3:1,6:2,8:1,11:1,14:1.5};
+  if(bassPat[s16]&&!intro) this.bassNote(root*bassPat[s16],t,0.24);
+  if(intro&&[0,8].includes(s16)) this.bassNote(root,t,0.5);
+  // pluck arp (build + chorus)
+  if(build||chorus){
+    const arp=[0,1,2,1,2,1,0,1];
+    if(s16%2===0) this.pluck(chord[arp[(s16/2)%8]]*2,t);
+  }
+  // original whistle melody, chorus only: [barOffset, step, freq, beats]
+  const MEL=[[0,0,659.25,1],[0,4,783.99,1],[0,8,880,1.5],[0,14,783.99,0.5],
+             [1,0,659.25,1],[1,4,587.33,1],[1,8,523.25,2],
+             [2,0,587.33,1],[2,4,659.25,1],[2,8,783.99,1],[2,12,880,1],
+             [3,0,1046.5,1.5],[3,6,880,0.5],[3,8,783.99,2],
+             [4,0,659.25,1],[4,4,783.99,1],[4,8,880,1.5],[4,14,987.77,0.5],
+             [5,0,880,1],[5,4,783.99,1],[5,8,659.25,2],
+             [6,0,587.33,1],[6,4,659.25,1],[6,8,587.33,1],[6,12,523.25,1],
+             [7,0,587.33,3]];
+  if(chorus){ const beat=60/this.music.bpm;
+    for(const [mb,ms,mf,md] of MEL)
+      if(bar-6===mb&&s16===ms) this.whistle(mf,t,md*beat*0.92); }
+ },
+ startAeroplane(){
+  this.init(); if(!this.ctx||this.music.playing) return;
+  if(this.ctx.state==='suspended') this.ctx.resume();
+  const m=this.music; m.playing=true; m.step=0;
+  m.nextTime=this.ctx.currentTime+0.08;
+  this.musicGain.gain.cancelScheduledValues(this.ctx.currentTime);
+  this.musicGain.gain.linearRampToValueAtTime(0.85,this.ctx.currentTime+0.9);
+  const stepDur=60/m.bpm/4;
+  m.timer=setInterval(()=>{
+    while(m.nextTime<this.ctx.currentTime+0.22){
+      this.scheduleStep(m.step,m.nextTime);
+      m.step=(m.step+1)%(m.bars*16); m.nextTime+=stepDur;
+    }
+  },70);
+ },
+ stopAeroplane(){
+  const m=this.music; if(!m.playing) return;
+  m.playing=false; clearInterval(m.timer); m.timer=null;
+  if(this.ctx&&this.musicGain){
+    this.musicGain.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.musicGain.gain.linearRampToValueAtTime(0,this.ctx.currentTime+0.8);
+  }
  },
  tap(){ this.tone(660,0.09,0.05,'sine',880); },
  step(){ this.noise(0.09,0.05,240,0.8); },
@@ -281,7 +375,7 @@ controls.enablePan = false; controls.minDistance = 2.6; controls.maxDistance = 2
 controls.maxPolarAngle = Math.PI*0.53; controls.target.set(0,1.55,12.2);
 controls.autoRotateSpeed = 0.55;
 let lastInteract = performance.now();
-renderer.domElement.addEventListener('pointerdown', ()=>{ lastInteract=performance.now(); controls.autoRotate=false; camTween=null; });
+renderer.domElement.addEventListener('pointerdown', ()=>{ lastInteract=performance.now(); controls.autoRotate=false; camTween=null; aeroCam=false; });
 renderer.domElement.addEventListener('wheel', ()=>{ lastInteract=performance.now(); controls.autoRotate=false; }, {passive:true});
 
 scene.add(new THREE.HemisphereLight(0xbdd0ff, 0x2a1a3a, 0.9));
@@ -549,6 +643,67 @@ function actionPose(c,act,t,isG,a){
    c.thighL.rotation.x=s*20*D*a; c.thighR.rotation.x=-s*20*D*a;
    c.shinL.rotation.x=-Math.max(0,-s)*32*D*a; c.shinR.rotation.x=-Math.max(0,s)*32*D*a;
    c.head.rotation.z=s*8*D*a;
+ } else if(act==='aeroplane'){
+   // beat-synced couple dance, 116 BPM grid (matches original groove)
+   const beatDur=60/116, barDur=beatDur*4;
+   const el=poseFreeze!==null?poseFreeze*actionDur/1000
+                             :(performance.now()-actionT0)/1000;
+   const beat=el/beatDur, bar=el/barDur, barI=Math.floor(bar);
+   const bounce=Math.abs(Math.sin(beat*Math.PI));
+   const bank=Math.sin(beat*Math.PI)*30*D;         // aeroplane banking tilt
+   const mirror=isG?1:-1;
+   // default: wings out, banking, side-step bounce
+   c.armL.rotation.z=L(-9*D,(-84*D)+bank);
+   c.armR.rotation.z=L(9*D,(84*D)+bank);
+   c.foreL.rotation.x=L(10*D,4*D); c.foreR.rotation.x=L(10*D,4*D);
+   c.root.position.y=bounce*0.09*a;
+   const stepSide=Math.sin(beat*Math.PI);
+   c.thighL.rotation.x=stepSide*20*D*a; c.thighR.rotation.x=-stepSide*20*D*a;
+   c.shinL.rotation.x=-Math.max(0,-stepSide)*30*D*a;
+   c.shinR.rotation.x=-Math.max(0,stepSide)*30*D*a;
+   if(c.torso){ c.torso.rotation.z=bank*0.55*a; c.torso.rotation.x=-3*D*a; }
+   c.head.rotation.z=bank*0.5*a;
+   if(barI===4||barI===5){ // shoulder shimmy, arms bent up
+     const sh=Math.sin(el*22)*10*D;
+     c.armL.rotation.z=L(-9*D,-58*D+sh); c.armR.rotation.z=L(9*D,58*D-sh);
+     c.foreL.rotation.x=L(10*D,86*D); c.foreR.rotation.x=L(10*D,86*D);
+     if(c.torso) c.torso.rotation.y=Math.sin(el*22)*9*D*a;
+     c.root.position.y=bounce*0.07*a;
+   } else if(barI===6){ // jump + clap overhead on the beat
+     c.root.position.y=Math.abs(Math.sin(beat*Math.PI))*0.24*a;
+     const clap=Math.sin(beat*Math.PI*2);
+     c.armL.rotation.z=L(-9*D,(-150+clap*16)*D);
+     c.armR.rotation.z=L(9*D,(150-clap*16)*D);
+     c.foreL.rotation.x=L(10*D,0); c.foreR.rotation.x=L(10*D,0);
+     c.thighL.rotation.x=16*D*a; c.thighR.rotation.x=-16*D*a;
+     c.head.rotation.x=L(0,-14*D);
+   } else if(barI===8||barI===9){ // mirror arm waves, step-touch
+     const w=Math.sin(beat*Math.PI*2+mirror*1.4);
+     c.armL.rotation.z=L(-9*D,(-128+w*30)*D);
+     c.armR.rotation.z=L(9*D,(46+w*30)*D);
+     c.foreL.rotation.z=w*26*D*a; c.foreR.rotation.z=w*26*D*a;
+     c.head.rotation.z=w*8*D*a;
+   }
+   if(bar>=11){ // ending: melt into a hug for the last bar
+     const k=clamp01((bar-11)/0.55), e=easeIO(k)*a;
+     const mix=(cur,tgt)=>cur+(tgt-cur)*e;
+     c.armL.rotation.x=mix(c.armL.rotation.x,64*D);
+     c.armR.rotation.x=mix(c.armR.rotation.x,64*D);
+     c.armL.rotation.z=mix(c.armL.rotation.z,-26*D);
+     c.armR.rotation.z=mix(c.armR.rotation.z,26*D);
+     c.foreL.rotation.x=mix(c.foreL.rotation.x,26*D);
+     c.foreR.rotation.x=mix(c.foreR.rotation.x,26*D);
+     c.foreL.rotation.y=mix(0,58*D); c.foreR.rotation.y=mix(0,-58*D);
+     c.head.rotation.x=mix(c.head.rotation.x,-10*D);
+     c.head.rotation.z=mix(c.head.rotation.z,(isG?1:-1)*13*D);
+     if(c.torso){ c.torso.rotation.z=mix(c.torso.rotation.z,0);
+                  c.torso.rotation.x=mix(c.torso.rotation.x,-9*D); }
+     c.root.position.y=mix(c.root.position.y,Math.sin(t*2.2)*0.012);
+     c.thighL.rotation.x=mix(c.thighL.rotation.x,0);
+     c.thighR.rotation.x=mix(c.thighR.rotation.x,0);
+     c.shinL.rotation.x=mix(c.shinL.rotation.x,0);
+     c.shinR.rotation.x=mix(c.shinR.rotation.x,0);
+   }
  } else if(act==='propose'){
    if(isG){ // kneel facing her, ring hand up
      c.root.position.y=L(0,-0.47);
@@ -607,6 +762,33 @@ function applyCouple(){
  else if(currentAction==='highfive'){ sep=0.42-0.10*a; }
  else if(currentAction==='propose'){ sep=0.42+0.06*a;
    gRot=couple.face-(Math.PI/2-0.3)*a; vRot=couple.face+(Math.PI/2-0.3)*a; }
+ else if(currentAction==='aeroplane'){
+   const beatDur=60/116, barDur=beatDur*4;
+   const el=poseFreeze!==null?poseFreeze*actionDur/1000
+                             :(performance.now()-actionT0)/1000;
+   const bar=el/barDur, barI=Math.floor(bar);
+   const px=Math.cos(couple.face), pz=-Math.sin(couple.face);
+   let sepA=0.46, ang=0, gSpin=0, vSpin=0, faceEach=0;
+   const sway=Math.sin(el/beatDur*Math.PI)*0.16*a;   // side-step sway
+   if(barI===2||barI===7){ // solo spins, opposite directions
+     const k=easeIO(clamp01((bar-barI)/0.92));
+     gSpin=k*Math.PI*2; vSpin=-k*Math.PI*2;
+   } else if(barI===3||barI===10){ // hand-hold turn around each other
+     ang=easeIO(clamp01((bar-barI)/0.95))*Math.PI*2;
+     sepA=0.52; faceEach=0.85;
+   }
+   if(bar>=11){ // ending hug: close up, face each other
+     const k=easeIO(clamp01((bar-11)/0.55));
+     sepA=0.46-0.225*k; faceEach=k;
+   }
+   const rx=px*Math.cos(ang)-pz*Math.sin(ang), rz=px*Math.sin(ang)+pz*Math.cos(ang);
+   const sx2=Math.sin(couple.face), sz2=Math.cos(couple.face);
+   charG.root.position.x=cx-rx*sepA+sx2*sway; charG.root.position.z=cz-rz*sepA+sz2*sway;
+   charV.root.position.x=cx+rx*sepA+sx2*sway; charV.root.position.z=cz+rz*sepA+sz2*sway;
+   charG.root.rotation.y=couple.face+gSpin-(Math.PI/2-0.32)*faceEach*a;
+   charV.root.rotation.y=couple.face+vSpin+(Math.PI/2-0.32)*faceEach*a;
+   return;
+ }
  else if(currentAction==='dance'){
    const ang=a*0.9*Math.sin((performance.now()-actionT0)/900);
    const px0=Math.cos(couple.face), pz0=-Math.sin(couple.face);
@@ -682,7 +864,7 @@ function gotoStation(i,instant=false){
  const to={x:st.pos[0],z:st.pos[1]};
  const dist=Math.hypot(to.x-from.x,to.z-from.z);
  walkAnim={from,to,i,t0:performance.now(),dur:Math.max(1500,dist*430)};
- walking=true; currentAction=null; actionAmt=0;
+ walking=true; currentAction=null; actionAmt=0; AudioFX.stopAeroplane(); aeroCam=false;
  document.body.classList.add('letterbox');
  document.getElementById('walkBtn').disabled=true;
  document.getElementById('backBtn').disabled=true;
@@ -695,11 +877,20 @@ document.getElementById('backBtn').addEventListener('click',()=>{
  AudioFX.tap(); if(!walking) gotoStation(station-1); });
 
 const ACTION_SOUND={hug:'hug',kiss:'kiss',dance:'dance',propose:'propose',wave:'wave',highfive:'highfive'};
+let aeroCam=false, aeroHearts2=false;
+function stopAeroplaneDance(){
+ AudioFX.stopAeroplane(); aeroCam=false;
+ if(currentAction==='aeroplane'){ currentAction=null; actionAmt=0; placeCouple(station); }
+}
 function doAction(act){
  if(!charG||walking) return;
+ if(act==='aeroplane'&&currentAction==='aeroplane'){ stopAeroplaneDance(); return; }
+ if(act!=='aeroplane') AudioFX.stopAeroplane();
  currentAction=act; actionT0=performance.now();
- actionDur=act==='propose'?4400:act==='kiss'?3800:3400;
- actionHeartsDone=false;
+ actionDur=act==='aeroplane'?24800:act==='propose'?4400:act==='kiss'?3800:3400;
+ actionHeartsDone=false; aeroHearts2=false;
+ aeroCam=(act==='aeroplane');
+ if(act==='aeroplane'){ AudioFX.start(); AudioFX.startAeroplane(); }
  if(STOPS[station].bench && act!=='hug' && act!=='kiss'){
    // stand up from bench for big actions: move to path spot first
    couple.x=1.6; couple.z=-6; couple.face=Math.PI;
@@ -834,7 +1025,9 @@ function animate(){
  } else if(currentAction){
    const p=poseFreeze!==null?poseFreeze:clamp01((performance.now()-actionT0)/actionDur);
    // envelope: rise 0-30%, hold, fall 75-100%
-   actionAmt=p<0.3?easeIO(p/0.3):p>0.75?easeIO(clamp01((1-p)/0.25)):1;
+   actionAmt=currentAction==='aeroplane'
+     ? (p<0.04?easeIO(p/0.04):p>0.965?easeIO(clamp01((1-p)/0.035)):1)
+     : (p<0.3?easeIO(p/0.3):p>0.75?easeIO(clamp01((1-p)/0.25)):1);
    const benchSit=STOPS[station].bench&&(currentAction==='hug'||currentAction==='kiss');
    actionPose(charG,currentAction,t,true,actionAmt);
    actionPose(charV,currentAction,t,false,actionAmt);
@@ -852,6 +1045,22 @@ function animate(){
      applyCouple();
      charG.root.position.y=gy; charV.root.position.y=vy;
    }
+   if(currentAction==='aeroplane'){
+     const elA=poseFreeze!==null?poseFreeze*actionDur/1000
+                                :(performance.now()-actionT0)/1000;
+     const barA=elA/(60/116*4);
+     if(barA>=6&&!actionHeartsDone){ actionHeartsDone=true;
+       spawnHearts(new THREE.Vector3(couple.x,1.9,couple.z),24); }
+     if(barA>=10&&!aeroHearts2){ aeroHearts2=true;
+       spawnHearts(new THREE.Vector3(couple.x,1.9,couple.z),24); }
+     if(aeroCam&&poseFreeze===null){
+       const angA=0.7+elA*0.24, radA=6.4-Math.sin(elA*0.35)*0.9;
+       const desired=new THREE.Vector3(couple.x+Math.sin(angA)*radA,
+         2.35+Math.sin(elA*0.5)*0.35, couple.z+Math.cos(angA)*radA);
+       camera.position.lerp(desired,0.035);
+       controls.target.lerp(new THREE.Vector3(couple.x,1.25,couple.z),0.08);
+     }
+   }
    if(actionAmt>0.85&&!actionHeartsDone&&
       ['hug','kiss','propose','highfive'].includes(currentAction)){
      actionHeartsDone=true;
@@ -859,6 +1068,7 @@ function animate(){
        currentAction==='kiss'?26:20);
    }
    if(p>=1&&poseFreeze===null){
+     if(currentAction==='aeroplane'){ AudioFX.stopAeroplane(); aeroCam=false; }
      currentAction=null; actionAmt=0; placeCouple(station);
      tweenCamera(STOPS[station].cam,STOPS[station].tgt,900);
    }
@@ -910,7 +1120,9 @@ window.__state=()=>({station,stops:STOPS.length,walking,celebrated,action:curren
  digits2027:digits2027?digits2027.visible:null,
  months:Object.keys(framePlanes).length,photos:window.__photosLoaded||0,
  audio:{created:!!AudioFX.ctx,started:AudioFX.started,muted:AudioFX.muted,
-        state:AudioFX.ctx?AudioFX.ctx.state:null},
+        state:AudioFX.ctx?AudioFX.ctx.state:null,
+        musicPlaying:AudioFX.music.playing,musicStep:AudioFX.music.step,
+        musicBpm:AudioFX.music.bpm},
  ready:!!window.__ready});
 window.__goto=i=>gotoStation(i,true);
 window.__action=a=>doAction(a);
@@ -924,6 +1136,12 @@ if(params.get('test')==='1'){
   gotoStation(3,true);
   for(const a of ['hug','kiss','dance','propose','wave','highfive']){
     doAction(a); log.push(a+':'+currentAction); }
+  doAction('aeroplane');
+  log.push('aeroplane:'+currentAction+':music='+AudioFX.music.playing);
+  doAction('aeroplane'); // tap again = graceful stop
+  log.push('aeroplaneStop:'+currentAction+':music='+AudioFX.music.playing);
+  doAction('aeroplane');
+  log.push('aeroplaneRestart:'+currentAction+':music='+AudioFX.music.playing);
   openNote('Dec'); log.push('note:'+document.getElementById('noteTitle').textContent);
   document.getElementById('noteModal').classList.remove('open');
   minimiseCard(); log.push('cardMin:'+document.getElementById('card').classList.contains('min'));
